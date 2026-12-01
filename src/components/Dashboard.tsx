@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { BriefingsResponse } from "@/lib/articles";
 import BriefingCard from "./BriefingCard";
+import ScrollToTopButton from "./ScrollToTopButton";
 
 type GenerateSummary = {
   created: number;
@@ -229,6 +230,8 @@ export default function Dashboard({
           </>
         )}
       </main>
+
+      <ScrollToTopButton />
     </div>
   );
 }
