@@ -16,6 +16,7 @@ import BriefingCard from "./BriefingCard";
 
 type GenerateSummary = {
   created: number;
+  createdIds?: number[];
   skipped: number;
   failed: number;
   errors?: string[];
@@ -44,6 +45,8 @@ export default function Dashboard({
   const [isNavigating, startTransition] = useTransition();
   const [generating, setGenerating] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // 방금 수동 생성으로 추가된 기사 id — 카드에 NEW 표시
+  const [newIds, setNewIds] = useState<Set<number>>(() => new Set());
 
   const selectDate = (date: string) => {
     startTransition(() => router.push(`/?date=${date}`));
@@ -88,6 +91,9 @@ export default function Dashboard({
         kind: body.created === 0 && body.failed > 0 ? "error" : "ok",
         text: parts.join(" · ") + firstError,
       });
+      setNewIds(new Set(body.createdIds ?? []));
+      // 새 기사는 목록 맨 위에 붙으므로 화면도 맨 위로 올린다.
+      window.scrollTo({ top: 0, behavior: "smooth" });
       // 최신 날짜(오늘)로 이동해 갱신된 브리핑을 보여준다.
       startTransition(() => {
         router.push("/");
@@ -216,7 +222,7 @@ export default function Dashboard({
             <ul className={`space-y-4 transition-opacity ${isNavigating ? "opacity-50" : ""}`}>
               {data.articles.map((a) => (
                 <li key={a.id}>
-                  <BriefingCard article={a} />
+                  <BriefingCard article={a} isNew={newIds.has(a.id)} />
                 </li>
               ))}
             </ul>

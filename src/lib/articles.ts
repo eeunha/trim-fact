@@ -45,7 +45,7 @@ export async function getBriefings(date?: string): Promise<BriefingsResponse> {
 
   const rows = await prisma.briefingArticle.findMany({
     where: { briefingDate: target },
-    orderBy: { id: "asc" },
+    orderBy: { id: "desc" }, // 최신 수집 기사가 위로
   });
 
   return {

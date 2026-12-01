@@ -10,6 +10,8 @@ export type GenerateResult = {
   alreadyExists: boolean;
   fetched: number;
   created: number;
+  /** 이번 실행에서 새로 저장된 기사 id (화면에서 NEW 표시용) */
+  createdIds: number[];
   skipped: number;
   failed: number;
   errors: string[];
@@ -67,6 +69,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
     alreadyExists: false,
     fetched: 0,
     created: 0,
+    createdIds: [],
     skipped: 0,
     failed: 0,
     errors: [],
@@ -107,7 +110,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   for (const [index, article] of picked.entries()) {
     try {
       const fact = await refineArticle(article);
-      await prisma.briefingArticle.create({
+      const saved = await prisma.briefingArticle.create({
         data: {
           briefingDate,
           pressName: article.pressName,
@@ -119,6 +122,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
         },
       });
       result.created++;
+      result.createdIds.push(saved.id);
     } catch (err) {
       if (err instanceof LlmFatalError) {
         result.failed += picked.length - index;

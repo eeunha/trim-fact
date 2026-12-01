@@ -4,15 +4,34 @@ import { useId, useState } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import type { BriefingArticleDTO } from "@/lib/articles";
 
-export default function BriefingCard({ article }: { article: BriefingArticleDTO }) {
+export default function BriefingCard({
+  article,
+  isNew = false,
+}: {
+  article: BriefingArticleDTO;
+  isNew?: boolean;
+}) {
   const [showOriginal, setShowOriginal] = useState(false);
   const panelId = useId();
 
   return (
-    <article className="rounded-xl border border-black/10 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-neutral-900">
-      <span className="inline-block rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-        {article.pressName}
-      </span>
+    <article
+      className={`rounded-xl border bg-white p-5 shadow-sm dark:bg-neutral-900 ${
+        isNew
+          ? "border-emerald-500 ring-2 ring-emerald-500/20"
+          : "border-black/10 dark:border-white/10"
+      }`}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="inline-block rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+          {article.pressName}
+        </span>
+        {isNew && (
+          <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">
+            NEW
+          </span>
+        )}
+      </div>
 
       <h3 className="mt-2 text-lg font-bold leading-snug">{article.factTitle}</h3>
 
