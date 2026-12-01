@@ -5,14 +5,14 @@
 
 ## 1. 프로젝트 개요
 - 서비스명: **TrimFact (트림팩트)**
-- 목적: 한국 주요 언론사 RSS 헤드라인을 수집해 LLM으로 자극적·감정적 수식어를 제거하고, 건조한 객관적 팩트(Fact) 3줄 요약을 제공하는 아침 브리핑 웹 서비스
+- 목적: 한국 주요 언론사 RSS 헤드라인을 수집해 LLM으로 자극적·감정적 수식어를 제거하고, 건조한 객관적 팩트(Fact) 1~3줄 요약을 제공하는 아침 브리핑 웹 서비스
 - 상세 기획 및 DB/API 명세는 루트의 `SPEC.md`를 항상 최우선으로 따른다.
 
 ## 2. 기술 스택 & 아키텍처
 - Framework: Next.js (App Router, TypeScript)
 - Styling: Tailwind CSS + Lucide Icons
-- Database: SQLite + Prisma ORM (배포 시 MySQL/TiDB 전환 용이하도록 표준 Prisma 문법 유지)
-- LLM: Gemini API (`gemini-2.5-flash`) 또는 OpenAI API (`gpt-4o-mini`)
+- Database: Prisma ORM + MySQL 호환 DB (TiDB Serverless — 로컬은 `trimfact_dev`, 운영은 `trimfact` 사용)
+- LLM: Gemini API (`@google/genai`, 기본 `gemini-3.5-flash-lite`) 또는 OpenAI API (`gpt-4o-mini`)
 
 ## 3. 코딩 및 작업 원칙 (필수 준수)
 - **단순함 유지:** 로그인/회원가입 등 불필요한 기능을 임의로 추가하지 않는다.
@@ -24,3 +24,4 @@
 ## 4. Git 작업 규칙
 - 새로운 기능 개발이나 큰 수정 작업을 시작하기 전에는 반드시 `main`이 아닌 새 브랜치(예: `feat/기능명`, `fix/이슈명`)를 생성해서 작업한다.
 - 커밋할 때는 한국어로 명확하게 커밋 메시지를 작성하며, `Co-Authored-By` 문구는 절대 붙이지 않는다.
+- `git merge` 커밋 메시지는 별도 번역 없이 **Git 기본 영어 메시지(`Merge branch '...'`)**를 그대로 사용한다.
