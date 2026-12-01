@@ -1,8 +1,13 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { Check, ChevronDown, ExternalLink } from "lucide-react";
 import type { BriefingArticleDTO } from "@/lib/articles";
+
+/** 글자·숫자만 남긴다 — 공백, 따옴표, 괄호, 말줄임표 같은 문장부호·기호는 비교에서 무시 */
+function lettersOnly(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+}
 
 export default function BriefingCard({
   article,
@@ -11,8 +16,13 @@ export default function BriefingCard({
   article: BriefingArticleDTO;
   isNew?: boolean;
 }) {
-  const [showOriginal, setShowOriginal] = useState(false);
   const panelId = useId();
+  // 특수문자만으로 된 표현은 의미가 없으므로 제외한다.
+  // 제거된 표현이 남아 있을 때만 태그와 원문 제목 비교 토글을 보여준다.
+  const removedWords = article.removedWords.filter((w) => lettersOnly(w) !== "");
+  const hasRemoved = removedWords.length > 0;
+  // 비교할 게 있는 카드는 처음부터 펼쳐 둔다.
+  const [showOriginal, setShowOriginal] = useState(hasRemoved);
 
   return (
     <article
@@ -44,10 +54,10 @@ export default function BriefingCard({
         ))}
       </ul>
 
-      {article.removedWords.length > 0 && (
+      {hasRemoved && (
         <div className="mt-4 flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-neutral-500">제거된 표현</span>
-          {article.removedWords.map((w) => (
+          {removedWords.map((w) => (
             <span
               key={w}
               className="rounded bg-red-50 px-1.5 py-0.5 text-xs text-red-700 line-through decoration-red-400/60 dark:bg-red-950/60 dark:text-red-300"
@@ -59,31 +69,39 @@ export default function BriefingCard({
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/5 pt-3 dark:border-white/10">
-        <button
-          type="button"
-          onClick={() => setShowOriginal((v) => !v)}
-          aria-expanded={showOriginal}
-          aria-controls={panelId}
-          className="flex items-center gap-1 text-sm text-neutral-600 hover:text-foreground dark:text-neutral-400"
-        >
-          <ChevronDown
-            className={`h-4 w-4 transition-transform ${showOriginal ? "rotate-180" : ""}`}
-            aria-hidden
-          />
-          원문 제목 비교
-        </button>
+        {hasRemoved ? (
+          <button
+            type="button"
+            onClick={() => setShowOriginal((v) => !v)}
+            aria-expanded={showOriginal}
+            aria-controls={panelId}
+            className="flex items-center gap-1 text-sm text-neutral-600 hover:text-foreground dark:text-neutral-400"
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${showOriginal ? "rotate-180" : ""}`}
+              aria-hidden
+            />
+            원문 제목 비교
+          </button>
+        ) : (
+          // 실패한 기사는 저장되지 않으므로, 여기 오는 카드는 정제가 끝났는데 지울 표현이 없던 경우다.
+          <span className="flex items-center gap-1 text-sm text-neutral-500">
+            <Check className="h-4 w-4" aria-hidden />
+            원문 표현 그대로 요약
+          </span>
+        )}
         <a
           href={article.originalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+          className="ml-auto flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
         >
           원문 기사 보기
           <ExternalLink className="h-3.5 w-3.5" aria-hidden />
         </a>
       </div>
 
-      {showOriginal && (
+      {hasRemoved && showOriginal && (
         <dl id={panelId} className="mt-3 grid gap-2 rounded-lg bg-neutral-50 p-3 text-sm dark:bg-neutral-800/60">
           <div>
             <dt className="text-xs font-semibold text-red-600 dark:text-red-400">Before · 원문 제목</dt>
