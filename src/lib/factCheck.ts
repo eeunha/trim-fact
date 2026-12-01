@@ -96,7 +96,7 @@ export function findFactViolations(source: Source, result: Refined): string[] {
   if (trimmedTitleKey(title, kept) !== factTitle) {
     violations.push(
       "factTitle은 원문 제목에서 removedWords에 적은 표현만 지운 결과여야 한다. " +
-        "제목에서 지운 말(붙은 조사 포함)은 빠짐없이 removedWords에 적고, 나머지 글자는 바꾸거나 더하지 않는다. (문장부호는 바꿔도 된다)",
+        "제목에서 지운 말(붙은 조사 포함)은 빠짐없이 removedWords에 적고, 나머지 글자는 바꾸거나 더하지 않는다. (문장부호도 원문 그대로 둔다)",
     );
   }
   return [...new Set(violations)];
