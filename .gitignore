@@ -47,3 +47,6 @@ next-env.d.ts
 *.db-journal
 
 .vercel
+
+# LLM 벤치마크 원본 데이터 (기사 원문 포함 — 로컬 보관)
+docs/benchmark/*.json

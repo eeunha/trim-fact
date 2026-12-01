@@ -9,7 +9,7 @@ export type FactResult = {
 
 export type ArticleInput = { pressName: string; title: string; summary: string };
 
-const SYSTEM_PROMPT = `당신은 뉴스 기사에서 감정적 수식어만 걷어내는 팩트 정제 편집자다.
+export const SYSTEM_PROMPT = `당신은 뉴스 기사에서 감정적 수식어만 걷어내는 팩트 정제 편집자다.
 당신의 작업은 "덜어내기"뿐이다. 원문에 없는 정보를 더하는 것도, 원문의 사실을 빼는 것도 금지된다.
 
 [절대 규칙]
@@ -35,7 +35,7 @@ C. 제거 대상은 기자의 감정적·주관적·선동적 수식어뿐이다
 
 반드시 {"factTitle": string, "factSummary": string[], "removedWords": string[]} 형식의 JSON만 출력한다.`;
 
-function buildUserPrompt(a: ArticleInput): string {
+export function buildUserPrompt(a: ArticleInput): string {
   return [
     `[언론사] ${a.pressName}`,
     `[원문 제목] ${a.title}`,
