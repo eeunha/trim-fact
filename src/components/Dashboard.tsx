@@ -2,7 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CalendarDays, Loader2, Newspaper, RefreshCw, Scissors } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarDays,
+  Loader2,
+  Lock,
+  Newspaper,
+  RefreshCw,
+  Scissors,
+} from "lucide-react";
 import type { BriefingsResponse } from "@/lib/articles";
 import BriefingCard from "./BriefingCard";
 
@@ -41,13 +49,36 @@ export default function Dashboard({
     startTransition(() => router.push(`/?date=${date}`));
   };
 
-  const generate = async () => {
+  // 수동 생성은 관리자 비밀번호로 잠근다. 한 번 맞으면 이 화면을 닫기 전까지 기억한다.
+  const [askPassword, setAskPassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [verifiedPassword, setVerifiedPassword] = useState<string | null>(null);
+
+  const onGenerateClick = () => {
+    if (verifiedPassword) void generate(verifiedPassword);
+    else {
+      setNotice(null);
+      setAskPassword(true);
+    }
+  };
+
+  const generate = async (pw: string) => {
     setGenerating(true);
     setNotice(null);
     try {
-      const res = await fetch("/api/briefings/generate", { method: "POST" });
+      const res = await fetch("/api/briefings/generate", {
+        method: "POST",
+        headers: { "x-admin-password": pw },
+      });
       const body = (await res.json()) as GenerateSummary;
+      if (res.status === 401) {
+        setVerifiedPassword(null);
+        setAskPassword(true);
+      }
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setVerifiedPassword(pw);
+      setAskPassword(false);
+      setPassword("");
 
       const parts = [`새 기사 ${body.created}건 생성`];
       if (body.skipped) parts.push(`중복 ${body.skipped}건 제외`);
@@ -99,7 +130,7 @@ export default function Dashboard({
 
           <button
             type="button"
-            onClick={generate}
+            onClick={onGenerateClick}
             disabled={generating}
             className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-70"
           >
@@ -111,6 +142,47 @@ export default function Dashboard({
             {generating ? "생성 중…" : "지금 브리핑 생성"}
           </button>
         </div>
+
+        {askPassword && !generating && (
+          <form
+            className="mx-auto flex max-w-3xl flex-wrap items-center justify-end gap-2 px-4 pb-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (password) void generate(password);
+            }}
+          >
+            <Lock className="h-4 w-4 text-neutral-500" aria-hidden />
+            <label htmlFor="admin-password" className="text-sm text-neutral-600 dark:text-neutral-400">
+              관리자 비밀번호
+            </label>
+            <input
+              id="admin-password"
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-40 rounded-md border border-black/15 bg-transparent px-2 py-1.5 text-sm dark:border-white/20"
+            />
+            <button
+              type="submit"
+              disabled={!password}
+              className="rounded-md bg-neutral-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50 dark:bg-neutral-200 dark:text-neutral-900"
+            >
+              확인
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAskPassword(false);
+                setPassword("");
+              }}
+              className="px-2 py-1.5 text-sm text-neutral-500 hover:text-foreground"
+            >
+              취소
+            </button>
+          </form>
+        )}
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-6">
@@ -133,7 +205,7 @@ export default function Dashboard({
           <EmptyState
             icon={<Newspaper className="h-8 w-8" />}
             title="아직 생성된 브리핑이 없습니다."
-            description="상단의 [지금 브리핑 생성] 버튼을 누르거나 매일 오전 8시 자동 생성을 기다려 주세요."
+            description="매일 아침 8시 전에 자동으로 생성됩니다."
           />
         ) : (
           <>

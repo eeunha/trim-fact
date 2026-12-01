@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { todayKST } from "./date";
 import { fetchLatestArticles, RSS_FEEDS, type RawArticle } from "./rss";
@@ -5,6 +6,8 @@ import { assertLlmConfigured, LlmFatalError, refineArticle } from "./llm";
 
 export type GenerateResult = {
   briefingDate: string;
+  /** skipIfExists 모드에서 오늘 브리핑이 이미 있어 아무것도 하지 않았는지 */
+  alreadyExists: boolean;
   fetched: number;
   created: number;
   skipped: number;
@@ -12,17 +15,23 @@ export type GenerateResult = {
   errors: string[];
 };
 
+export type GenerateOptions = {
+  /** 오늘 날짜 브리핑이 이미 있으면 건너뛴다 (자동 스케줄 실행용 — 하루 한 번 보장) */
+  skipIfExists?: boolean;
+};
+
 function maxArticles(): number {
   const n = Number(process.env.MAX_ARTICLES ?? 8);
   return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 8;
 }
 
-// 수동 버튼과 스케줄러가 동시에 실행되지 않도록 하는 프로세스 내 잠금
+// 같은 서버 프로세스 안에서 동시에 실행되지 않도록 하는 잠금.
+// (서버리스에서 인스턴스가 여러 개 떠도 originalUrl UNIQUE 제약이 중복 저장을 막는다)
 let running: Promise<GenerateResult> | null = null;
 
 /** RSS 수집 → LLM 팩트 정제 → DB 저장. 이미 실행 중이면 진행 중인 작업 결과를 공유한다. */
-export function generateBriefing(): Promise<GenerateResult> {
-  running ??= runPipeline().finally(() => {
+export function generateBriefing(options: GenerateOptions = {}): Promise<GenerateResult> {
+  running ??= runPipeline(options).finally(() => {
     running = null;
   });
   return running;
@@ -47,18 +56,33 @@ function pickRoundRobin(articles: RawArticle[], limit: number): RawArticle[] {
   return picked;
 }
 
-async function runPipeline(): Promise<GenerateResult> {
-  assertLlmConfigured();
+function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+}
+
+async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<GenerateResult> {
   const briefingDate = todayKST();
-  const limit = maxArticles();
   const result: GenerateResult = {
     briefingDate,
+    alreadyExists: false,
     fetched: 0,
     created: 0,
     skipped: 0,
     failed: 0,
     errors: [],
   };
+
+  if (skipIfExists) {
+    const count = await prisma.briefingArticle.count({ where: { briefingDate } });
+    if (count > 0) {
+      result.alreadyExists = true;
+      console.log(`[briefing] ${briefingDate} 브리핑이 이미 있음(${count}건) — 건너뜀`);
+      return result;
+    }
+  }
+
+  assertLlmConfigured();
+  const limit = maxArticles();
 
   // 피드별로 넉넉히 가져온 뒤 이미 저장된 URL(중복)은 제외한다.
   const perFeed = Math.ceil(limit / RSS_FEEDS.length) + 5;
@@ -101,6 +125,11 @@ async function runPipeline(): Promise<GenerateResult> {
         result.errors.unshift(err.message);
         console.error(`[briefing] 배치 중단: ${err.message}`);
         break;
+      }
+      if (isUniqueViolation(err)) {
+        // 동시에 실행된 다른 인스턴스가 먼저 저장한 기사
+        result.skipped++;
+        continue;
       }
       result.failed++;
       const msg = err instanceof Error ? err.message : String(err);
