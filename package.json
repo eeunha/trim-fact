@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate",
-    "benchmark:llm": "tsx --env-file=.env scripts/benchmark-llm.ts"
+    "benchmark:llm": "tsx --env-file=.env scripts/benchmark-llm.ts",
+    "eval:fact": "tsx --env-file=.env scripts/eval-fact-check.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
