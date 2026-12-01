@@ -217,10 +217,26 @@ function isTransientError(err: unknown): boolean {
 }
 
 const RETRY_DELAYS_MS = [2_000, 5_000];
+/** 서버가 알려준 대기 시간이 이보다 길면 따르지 않는다 (요청 전체가 너무 길어지지 않도록) */
+const MAX_SERVER_RETRY_DELAY_MS = 60_000;
+
+/**
+ * 재시도 전 대기 시간. 분당 한도 초과(429)처럼 Gemini가 retryDelay("23s")를 알려주면
+ * 그만큼 기다리고, 없으면 기본 대기 시간을 쓴다.
+ */
+function retryDelayMs(err: unknown, attempt: number): number {
+  const match = errorText(err).match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
+  if (match) {
+    const serverMs = Math.ceil(Number(match[1]) * 1000) + 500;
+    if (serverMs <= MAX_SERVER_RETRY_DELAY_MS) return Math.max(serverMs, RETRY_DELAYS_MS[attempt]);
+  }
+  return RETRY_DELAYS_MS[attempt];
+}
 
 /**
  * 기사 1건을 팩트 정제한다.
- * 일시적 오류는 대기 후 최대 2회 재시도, JSON 형식 오류는 즉시 1회 재시도.
+ * 일시적 오류는 대기 후 최대 2회 재시도(분당 한도 초과 시 서버가 알려준 시간만큼 대기),
+ * JSON 형식 오류는 즉시 1회 재시도.
  * 할당량 소진·모델 없음·인증 오류는 재시도 없이 LlmFatalError를 던진다.
  */
 export async function refineArticle(a: ArticleInput): Promise<FactResult> {
@@ -233,7 +249,7 @@ export async function refineArticle(a: ArticleInput): Promise<FactResult> {
       const fatal = toFatalError(err);
       if (fatal) throw fatal;
       if (isTransientError(err) && attempt < RETRY_DELAYS_MS.length) {
-        await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+        await new Promise((r) => setTimeout(r, retryDelayMs(err, attempt)));
         continue;
       }
       if (err instanceof SyntaxError || (err instanceof Error && /형식 오류|누락|객체가 아님/.test(err.message))) {

@@ -22,6 +22,9 @@ export type GenerateOptions = {
   skipIfExists?: boolean;
 };
 
+/** LLM 동시 호출 수 — Gemini 무료 티어 분당 15회 한도 안에서 안전한 값 */
+const CONCURRENCY = 3;
+
 function maxArticles(): number {
   const n = Number(process.env.MAX_ARTICLES ?? 8);
   return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 8;
@@ -88,9 +91,11 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   const limit = maxArticles();
 
   // 피드별로 넉넉히 가져온 뒤 이미 저장된 URL(중복)은 제외한다.
+  const startedAt = Date.now();
   const perFeed = Math.ceil(limit / RSS_FEEDS.length) + 5;
   const raw = await fetchLatestArticles(perFeed);
   result.fetched = raw.length;
+  const rssMs = Date.now() - startedAt;
 
   const existing = await prisma.briefingArticle.findMany({
     where: { originalUrl: { in: raw.map((r) => r.url) } },
@@ -104,10 +109,22 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   });
   result.skipped = raw.length - fresh.length;
 
+  // 기사는 1건씩 따로 LLM에 보내되, 최대 CONCURRENCY건을 동시에 처리한다.
+  // (묶음 호출 대비 장애 격리 유지 + 순차 대비 약 2배 빠름 — docs/benchmark 실험 근거)
   // 기사 단위 try-catch: 한 건이 실패해도 다음 기사로 넘어간다.
-  // 단, 할당량 소진처럼 남은 기사도 모두 실패할 오류면 즉시 중단한다.
+  // 단, 할당량 소진처럼 남은 기사도 모두 실패할 오류면 새 기사 처리를 멈춘다.
   const picked = pickRoundRobin(fresh, limit);
-  for (const [index, article] of picked.entries()) {
+  let nextIndex = 0;
+  let fatal: LlmFatalError | null = null;
+
+  const worker = async () => {
+    while (!fatal && nextIndex < picked.length) {
+      const article = picked[nextIndex++];
+      await processArticle(article);
+    }
+  };
+
+  const processArticle = async (article: RawArticle) => {
     try {
       const fact = await refineArticle(article);
       const saved = await prisma.briefingArticle.create({
@@ -125,25 +142,35 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
       result.createdIds.push(saved.id);
     } catch (err) {
       if (err instanceof LlmFatalError) {
-        result.failed += picked.length - index;
-        result.errors.unshift(err.message);
-        console.error(`[briefing] 배치 중단: ${err.message}`);
-        break;
+        result.failed++;
+        if (!fatal) {
+          fatal = err;
+          result.errors.unshift(err.message);
+          console.error(`[briefing] 배치 중단: ${err.message}`);
+        }
+        return;
       }
       if (isUniqueViolation(err)) {
         // 동시에 실행된 다른 인스턴스가 먼저 저장한 기사
         result.skipped++;
-        continue;
+        return;
       }
       result.failed++;
       const msg = err instanceof Error ? err.message : String(err);
       result.errors.push(`${article.pressName} "${article.title.slice(0, 30)}": ${msg}`);
       console.error(`[briefing] 기사 처리 실패, 건너뜀 (${article.url}):`, msg);
     }
-  }
+  };
+
+  const refineStartedAt = Date.now();
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, picked.length) }, worker));
+  // 중단 오류로 아예 시작하지 못한 기사도 실패로 집계한다.
+  result.failed += picked.length - nextIndex;
+  const refineMs = Date.now() - refineStartedAt;
 
   console.log(
-    `[briefing] ${briefingDate} 완료 — 생성 ${result.created}, 중복 제외 ${result.skipped}, 실패 ${result.failed}`,
+    `[briefing] ${briefingDate} 완료 — 생성 ${result.created}, 중복 제외 ${result.skipped}, 실패 ${result.failed}` +
+      ` | 소요: 전체 ${Date.now() - startedAt}ms (RSS 수집 ${rssMs}ms, LLM 정제·저장 ${refineMs}ms, 동시 ${CONCURRENCY}건)`,
   );
   return result;
 }
