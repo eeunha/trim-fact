@@ -1,0 +1,23 @@
+// TrimFact Prisma schema — SPEC.md §4 기준
+// SQLite(로컬) → MySQL/TiDB 전환 시 provider만 바꾸면 되도록 표준 문법만 사용한다.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model BriefingArticle {
+  id            Int      @id @default(autoincrement())
+  briefingDate  String   // YYYY-MM-DD 형식
+  pressName     String   // 언론사명
+  originalTitle String   // 원문 기사 제목
+  factTitle     String   // 감정 제거된 팩트 헤드라인
+  factSummary   String   // 3줄 요약 (JSON 문자열 배열)
+  removedWords  String   // 제거된 자극적 표현 (JSON 문자열 배열)
+  originalUrl   String   @unique // 중복 수집 방지
+  createdAt     DateTime @default(now())
+}

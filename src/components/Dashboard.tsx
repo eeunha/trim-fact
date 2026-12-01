@@ -1,0 +1,174 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { AlertCircle, CalendarDays, Loader2, Newspaper, RefreshCw, Scissors } from "lucide-react";
+import type { BriefingsResponse } from "@/lib/articles";
+import BriefingCard from "./BriefingCard";
+
+type GenerateSummary = {
+  created: number;
+  skipped: number;
+  failed: number;
+  errors?: string[];
+  error?: string;
+};
+
+function formatKoreanDate(date: string): string {
+  const d = new Date(`${date}T00:00:00+09:00`);
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  }).format(d);
+}
+
+export default function Dashboard({
+  data,
+  loadError,
+}: {
+  data: BriefingsResponse;
+  loadError: string | null;
+}) {
+  const router = useRouter();
+  const [isNavigating, startTransition] = useTransition();
+  const [generating, setGenerating] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  const selectDate = (date: string) => {
+    startTransition(() => router.push(`/?date=${date}`));
+  };
+
+  const generate = async () => {
+    setGenerating(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/briefings/generate", { method: "POST" });
+      const body = (await res.json()) as GenerateSummary;
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+
+      const parts = [`새 기사 ${body.created}건 생성`];
+      if (body.skipped) parts.push(`중복 ${body.skipped}건 제외`);
+      if (body.failed) parts.push(`실패 ${body.failed}건`);
+      const firstError = body.created === 0 && body.errors?.[0] ? ` — ${body.errors[0]}` : "";
+      setNotice({
+        kind: body.created === 0 && body.failed > 0 ? "error" : "ok",
+        text: parts.join(" · ") + firstError,
+      });
+      // 최신 날짜(오늘)로 이동해 갱신된 브리핑을 보여준다.
+      startTransition(() => {
+        router.push("/");
+        router.refresh();
+      });
+    } catch (err) {
+      setNotice({ kind: "error", text: err instanceof Error ? err.message : "브리핑 생성 실패" });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return (
+    <div className="flex-1">
+      <header className="sticky top-0 z-10 border-b border-black/10 bg-background/90 backdrop-blur dark:border-white/10">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
+          <div className="mr-auto flex items-center gap-2">
+            <Scissors className="h-5 w-5 text-emerald-600" aria-hidden />
+            <h1 className="text-lg font-bold tracking-tight">TrimFact</h1>
+            <span className="hidden text-sm text-neutral-500 sm:inline">팩트만 남긴 아침 브리핑</span>
+          </div>
+
+          <label className="flex items-center gap-1.5 text-sm">
+            <CalendarDays className="h-4 w-4 text-neutral-500" aria-hidden />
+            <span className="sr-only">브리핑 날짜</span>
+            <select
+              className="rounded-md border border-black/15 bg-transparent px-2 py-1.5 text-sm disabled:opacity-50 dark:border-white/20"
+              value={data.date ?? ""}
+              disabled={data.dates.length === 0 || isNavigating}
+              onChange={(e) => selectDate(e.target.value)}
+            >
+              {data.dates.length === 0 && <option value="">브리핑 없음</option>}
+              {data.dates.map((d) => (
+                <option key={d} value={d} className="text-black">
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={generate}
+            disabled={generating}
+            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-70"
+          >
+            {generating ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <RefreshCw className="h-4 w-4" aria-hidden />
+            )}
+            {generating ? "생성 중…" : "지금 브리핑 생성"}
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-4 py-6">
+        {notice && (
+          <p
+            role="status"
+            className={`mb-4 rounded-md px-3 py-2 text-sm ${
+              notice.kind === "ok"
+                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                : "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200"
+            }`}
+          >
+            {notice.text}
+          </p>
+        )}
+
+        {loadError ? (
+          <EmptyState icon={<AlertCircle className="h-8 w-8" />} title={loadError} />
+        ) : data.date === null ? (
+          <EmptyState
+            icon={<Newspaper className="h-8 w-8" />}
+            title="아직 생성된 브리핑이 없습니다."
+            description="상단의 [지금 브리핑 생성] 버튼을 누르거나 매일 오전 8시 자동 생성을 기다려 주세요."
+          />
+        ) : (
+          <>
+            <div className="mb-4 flex items-baseline justify-between">
+              <h2 className="text-xl font-bold">{formatKoreanDate(data.date)}</h2>
+              <span className="text-sm text-neutral-500">{data.articles.length}건</span>
+            </div>
+            <ul className={`space-y-4 transition-opacity ${isNavigating ? "opacity-50" : ""}`}>
+              {data.articles.map((a) => (
+                <li key={a.id}>
+                  <BriefingCard article={a} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function EmptyState({
+  icon,
+  title,
+  description,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description?: string;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-24 text-center text-neutral-500">
+      {icon}
+      <p className="font-medium text-foreground">{title}</p>
+      {description && <p className="max-w-sm text-sm">{description}</p>}
+    </div>
+  );
+}
