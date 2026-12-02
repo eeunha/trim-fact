@@ -12,6 +12,8 @@ import {
   Scissors,
 } from "lucide-react";
 import type { BriefingsResponse } from "@/lib/articles";
+import { describeBriefingStats } from "@/lib/briefingStats";
+import { todayKST } from "@/lib/date";
 import BriefingCard from "./BriefingCard";
 import ScrollToTopButton from "./ScrollToTopButton";
 
@@ -106,6 +108,14 @@ export default function Dashboard({
       setGenerating(false);
     }
   };
+
+  const stats = data.date
+    ? describeBriefingStats(
+        data.date,
+        todayKST(),
+        data.articles.map((a) => a.removedWords),
+      )
+    : null;
 
   return (
     <div className="flex-1">
@@ -216,10 +226,16 @@ export default function Dashboard({
           />
         ) : (
           <>
-            <div className="mb-4 flex items-baseline justify-between">
+            <div className="flex items-baseline justify-between">
               <h2 className="text-xl font-bold">{formatKoreanDate(data.date)}</h2>
               <span className="text-sm text-neutral-500">{data.articles.length}건</span>
             </div>
+            {stats && (
+              // "오늘" 여부는 접속 시각에 따라 달라지므로, 자정 무렵 서버·브라우저 문구가 달라도 경고하지 않는다.
+              <p className="mb-4 mt-2.5 text-sm text-neutral-600 dark:text-neutral-400" suppressHydrationWarning>
+                {stats}
+              </p>
+            )}
             <ul className={`space-y-4 transition-opacity ${isNavigating ? "opacity-50" : ""}`}>
               {data.articles.map((a) => (
                 <li key={a.id}>
