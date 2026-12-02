@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { todayKST } from "./date";
+import { morningStartKST, todayKST } from "./date";
 import { fetchLatestArticles, type RawArticle } from "./rss";
 import { PER_PRESS_LIMIT, pickArticles } from "./selection";
 import { assertLlmConfigured, LlmFatalError, refineArticle } from "./llm";
@@ -61,7 +61,10 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   };
 
   if (skipIfExists) {
-    const count = await prisma.briefingArticle.count({ where: { briefingDate } });
+    // 새벽에 수동으로 만든 기사는 세지 않는다. (아침 자동 생성이 막히면 새 기사를 못 읽는다)
+    const count = await prisma.briefingArticle.count({
+      where: { briefingDate, createdAt: { gte: morningStartKST(briefingDate) } },
+    });
     if (count > 0) {
       result.alreadyExists = true;
       console.log(`[briefing] ${briefingDate} 브리핑이 이미 있음(${count}건) — 건너뜀`);
@@ -81,9 +84,11 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
 
   const existing = await prisma.briefingArticle.findMany({
     where: { originalUrl: { in: raw.map((r) => r.url) } },
-    select: { originalUrl: true },
+    select: { originalUrl: true, briefingDate: true },
   });
   const seen = new Set(existing.map((e) => e.originalUrl));
+  // 다른 날 이미 저장된 기사: 오늘 새 기사로 쓸 수 없고, 대체 매체 배정 건수를 셀 때도 뺀다.
+  const savedEarlier = new Set(existing.filter((e) => e.briefingDate !== briefingDate).map((e) => e.originalUrl));
   const fresh = raw.filter((r) => {
     if (seen.has(r.url)) return false;
     seen.add(r.url);
@@ -95,7 +100,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   // (묶음 호출 대비 장애 격리 유지 + 순차 대비 약 2배 빠름 — docs/benchmark 실험 근거)
   // 기사 단위 try-catch: 한 건이 실패해도 다음 기사로 넘어간다.
   // 단, 할당량 소진처럼 남은 기사도 모두 실패할 오류면 새 기사 처리를 멈춘다.
-  const picked = pickArticles(raw, fresh, limit);
+  const picked = pickArticles(raw, fresh, limit, savedEarlier);
   let nextIndex = 0;
   let fatal: LlmFatalError | null = null;
 
