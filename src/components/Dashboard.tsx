@@ -121,43 +121,46 @@ export default function Dashboard({
     <div className="flex-1">
       <header className="sticky top-0 z-10 border-b border-black/10 bg-background/90 backdrop-blur dark:border-white/10">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
-          <div className="mr-auto flex items-center gap-2">
-            <Scissors className="h-5 w-5 text-emerald-600" aria-hidden />
-            <h1 className="text-lg font-bold tracking-tight">TrimFact</h1>
-            <span className="hidden text-sm text-neutral-500 sm:inline">팩트만 남긴 아침 브리핑</span>
+          <div className="flex w-full items-center justify-center gap-2 sm:mr-auto sm:w-auto sm:justify-start">
+            <Scissors className="h-6 w-6 text-emerald-600 sm:h-[22px] sm:w-[22px]" aria-hidden />
+            <h1 className="text-2xl font-bold tracking-tight sm:text-xl">TrimFact</h1>
+            <span className="hidden text-[13px] text-neutral-500 sm:inline">팩트만 남긴 아침 브리핑</span>
           </div>
 
-          <label className="flex items-center gap-1.5 text-sm">
-            <CalendarDays className="h-4 w-4 text-neutral-500" aria-hidden />
-            <span className="sr-only">브리핑 날짜</span>
-            <select
-              className="rounded-md border border-black/15 bg-transparent px-2 py-1.5 text-sm disabled:opacity-50 dark:border-white/20"
-              value={data.date ?? ""}
-              disabled={data.dates.length === 0 || isNavigating}
-              onChange={(e) => selectDate(e.target.value)}
-            >
-              {data.dates.length === 0 && <option value="">브리핑 없음</option>}
-              {data.dates.map((d) => (
-                <option key={d} value={d} className="text-black">
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
+          {/* 모바일: 둘째 줄 양 끝에 날짜(왼쪽)와 생성 버튼(오른쪽). 넓은 화면: 로고 오른쪽에 나란히 */}
+          <div className="flex w-full items-center justify-between sm:ml-auto sm:w-auto sm:justify-start sm:gap-3">
+            <label className="flex items-center gap-1.5 text-sm">
+              <CalendarDays className="h-3.5 w-3.5 text-neutral-500 sm:h-4 sm:w-4" aria-hidden />
+              <span className="sr-only">브리핑 날짜</span>
+              <select
+                className="rounded-md border border-black/15 bg-transparent px-1.5 py-1 text-xs disabled:opacity-50 sm:px-2 sm:py-1.5 sm:text-sm dark:border-white/20"
+                value={data.date ?? ""}
+                disabled={data.dates.length === 0 || isNavigating}
+                onChange={(e) => selectDate(e.target.value)}
+              >
+                {data.dates.length === 0 && <option value="">브리핑 없음</option>}
+                {data.dates.map((d) => (
+                  <option key={d} value={d} className="text-black">
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <button
-            type="button"
-            onClick={onGenerateClick}
-            disabled={generating}
-            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-70"
-          >
-            {generating ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <RefreshCw className="h-4 w-4" aria-hidden />
-            )}
-            {generating ? "생성 중…" : "지금 브리핑 생성"}
-          </button>
+            <button
+              type="button"
+              onClick={onGenerateClick}
+              disabled={generating}
+              className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-70 sm:px-3 sm:py-1.5 sm:text-sm"
+            >
+              {generating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-4 sm:w-4" aria-hidden />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden />
+              )}
+              {generating ? "생성 중…" : "지금 브리핑 생성"}
+            </button>
+          </div>
         </div>
 
         {askPassword && !generating && (
