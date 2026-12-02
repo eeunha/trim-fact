@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { todayKST } from "./date";
-import { fetchLatestArticles, RSS_FEEDS, type RawArticle } from "./rss";
+import { fetchLatestArticles, type RawArticle } from "./rss";
+import { PER_PRESS_LIMIT, pickArticles } from "./selection";
 import { assertLlmConfigured, LlmFatalError, refineArticle } from "./llm";
 
 export type GenerateResult = {
@@ -30,23 +31,6 @@ function maxArticles(): number {
   return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 10;
 }
 
-/** 언론사당 뽑는 기사 수 */
-const PER_PRESS_LIMIT = 2;
-
-/**
- * 언론사별 배정 건수. 대체 매체는 원래 언론사의 최근 기사가 모자란 만큼만 받는다.
- * (원래 언론사 기사를 중복 제외 전 기준으로 세므로, 이미 저장된 기사 때문에 대체 매체가 끼어들지 않는다)
- */
-function pressQuotas(raw: RawArticle[]): Map<string, number> {
-  const count = (press: string) => raw.filter((a) => a.pressName === press).length;
-  return new Map(
-    RSS_FEEDS.map((f) => [
-      f.pressName,
-      f.substituteFor ? Math.max(0, PER_PRESS_LIMIT - count(f.substituteFor)) : PER_PRESS_LIMIT,
-    ]),
-  );
-}
-
 // 같은 서버 프로세스 안에서 동시에 실행되지 않도록 하는 잠금.
 // (서버리스에서 인스턴스가 여러 개 떠도 originalUrl UNIQUE 제약이 중복 저장을 막는다)
 let running: Promise<GenerateResult> | null = null;
@@ -57,25 +41,6 @@ export function generateBriefing(options: GenerateOptions = {}): Promise<Generat
     running = null;
   });
   return running;
-}
-
-/** 언론사별 큐(배정 건수까지만)를 번갈아 가며 최대 limit 건을 고른다. */
-function pickRoundRobin(articles: RawArticle[], limit: number, quotas: Map<string, number>): RawArticle[] {
-  const byPress = new Map<string, RawArticle[]>();
-  for (const a of articles) {
-    const list = byPress.get(a.pressName) ?? [];
-    list.push(a);
-    byPress.set(a.pressName, list);
-  }
-  const queues = [...byPress.entries()].map(([press, list]) => list.slice(0, quotas.get(press) ?? PER_PRESS_LIMIT));
-  const picked: RawArticle[] = [];
-  while (picked.length < limit && queues.some((q) => q.length > 0)) {
-    for (const q of queues) {
-      const next = q.shift();
-      if (next && picked.length < limit) picked.push(next);
-    }
-  }
-  return picked;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -130,7 +95,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   // (묶음 호출 대비 장애 격리 유지 + 순차 대비 약 2배 빠름 — docs/benchmark 실험 근거)
   // 기사 단위 try-catch: 한 건이 실패해도 다음 기사로 넘어간다.
   // 단, 할당량 소진처럼 남은 기사도 모두 실패할 오류면 새 기사 처리를 멈춘다.
-  const picked = pickRoundRobin(fresh, limit, pressQuotas(raw));
+  const picked = pickArticles(raw, fresh, limit);
   let nextIndex = 0;
   let fatal: LlmFatalError | null = null;
 
