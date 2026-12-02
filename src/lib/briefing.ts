@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { todayKST } from "./date";
-import { fetchLatestArticles, RSS_FEEDS, type RawArticle } from "./rss";
+import { fetchLatestArticles, type RawArticle } from "./rss";
+import { PER_PRESS_LIMIT, pickArticles } from "./selection";
 import { assertLlmConfigured, LlmFatalError, refineArticle } from "./llm";
 
 export type GenerateResult = {
@@ -26,8 +27,8 @@ export type GenerateOptions = {
 const CONCURRENCY = 3;
 
 function maxArticles(): number {
-  const n = Number(process.env.MAX_ARTICLES ?? 8);
-  return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 8;
+  const n = Number(process.env.MAX_ARTICLES ?? 10);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 10;
 }
 
 // 같은 서버 프로세스 안에서 동시에 실행되지 않도록 하는 잠금.
@@ -40,25 +41,6 @@ export function generateBriefing(options: GenerateOptions = {}): Promise<Generat
     running = null;
   });
   return running;
-}
-
-/** 언론사별 큐를 번갈아 가며 최대 limit 건을 고른다. */
-function pickRoundRobin(articles: RawArticle[], limit: number): RawArticle[] {
-  const byPress = new Map<string, RawArticle[]>();
-  for (const a of articles) {
-    const list = byPress.get(a.pressName) ?? [];
-    list.push(a);
-    byPress.set(a.pressName, list);
-  }
-  const queues = [...byPress.values()];
-  const picked: RawArticle[] = [];
-  while (picked.length < limit && queues.some((q) => q.length > 0)) {
-    for (const q of queues) {
-      const next = q.shift();
-      if (next && picked.length < limit) picked.push(next);
-    }
-  }
-  return picked;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -92,7 +74,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
 
   // 피드별로 넉넉히 가져온 뒤 이미 저장된 URL(중복)은 제외한다.
   const startedAt = Date.now();
-  const perFeed = Math.ceil(limit / RSS_FEEDS.length) + 5;
+  const perFeed = PER_PRESS_LIMIT + 5;
   const raw = await fetchLatestArticles(perFeed);
   result.fetched = raw.length;
   const rssMs = Date.now() - startedAt;
@@ -113,7 +95,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   // (묶음 호출 대비 장애 격리 유지 + 순차 대비 약 2배 빠름 — docs/benchmark 실험 근거)
   // 기사 단위 try-catch: 한 건이 실패해도 다음 기사로 넘어간다.
   // 단, 할당량 소진처럼 남은 기사도 모두 실패할 오류면 새 기사 처리를 멈춘다.
-  const picked = pickRoundRobin(fresh, limit);
+  const picked = pickArticles(raw, fresh, limit);
   let nextIndex = 0;
   let fatal: LlmFatalError | null = null;
 
@@ -136,6 +118,8 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
           factSummary: JSON.stringify(fact.factSummary),
           removedWords: JSON.stringify(fact.removedWords),
           originalUrl: article.url,
+          originalSummary: article.summary || null,
+          publishedAt: article.publishedAt,
         },
       });
       result.created++;
