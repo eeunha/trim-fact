@@ -7,6 +7,8 @@ export type RawArticle = {
   title: string;
   summary: string;
   url: string;
+  /** 원문 기사 작성 시각 (RSS가 알려주지 않으면 null) */
+  publishedAt: Date | null;
 };
 
 /** 수집 대상 언론사 RSS (SPEC F1) */
@@ -38,6 +40,14 @@ function clean(text: string | undefined): string {
   return (text ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/** RSS의 작성 시각(isoDate 우선, 없으면 pubDate). 해석할 수 없으면 null */
+function parsePublishedAt(item: { isoDate?: string; pubDate?: string }): Date | null {
+  const raw = item.isoDate ?? item.pubDate;
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 /**
  * 각 피드에서 최신 기사를 가져온다.
  * 피드 하나가 실패해도 나머지 피드는 계속 수집한다.
@@ -54,7 +64,7 @@ export async function fetchLatestArticles(perFeed: number): Promise<RawArticle[]
             const url = item.link ? normalizeUrl(item.link) : "";
             if (!title || !url) continue;
             const summary = clean(item.contentSnippet ?? item.content ?? item.summary).slice(0, 1000);
-            articles.push({ pressName: feed.pressName, title, summary, url });
+            articles.push({ pressName: feed.pressName, title, summary, url, publishedAt: parsePublishedAt(item) });
             if (articles.length >= perFeed) break;
           } catch (err) {
             console.warn(`[rss] ${feed.pressName} 기사 파싱 실패, 건너뜀:`, err);

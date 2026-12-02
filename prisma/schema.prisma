@@ -12,15 +12,17 @@ datasource db {
 }
 
 model BriefingArticle {
-  id            Int      @id @default(autoincrement())
-  briefingDate  String   @db.VarChar(10) // YYYY-MM-DD 형식
-  pressName     String   @db.VarChar(50) // 언론사명
-  originalTitle String   @db.VarChar(500) // 원문 기사 제목
-  factTitle     String   @db.VarChar(500) // 감정 제거된 팩트 헤드라인
-  factSummary   String   @db.Text // 3줄 요약 (JSON 문자열 배열)
-  removedWords  String   @db.Text // 제거된 자극적 표현 (JSON 문자열 배열)
-  originalUrl   String   @unique @db.VarChar(700) // 중복 수집 방지
-  createdAt     DateTime @default(now())
+  id              Int       @id @default(autoincrement())
+  briefingDate    String    @db.VarChar(10) // YYYY-MM-DD 형식
+  pressName       String    @db.VarChar(50) // 언론사명
+  originalTitle   String    @db.VarChar(500) // 원문 기사 제목
+  factTitle       String    @db.VarChar(500) // 감정 제거된 팩트 헤드라인
+  factSummary     String    @db.Text // 3줄 요약 (JSON 문자열 배열)
+  removedWords    String    @db.Text // 제거된 자극적 표현 (JSON 문자열 배열)
+  originalUrl     String    @unique @db.VarChar(700) // 중복 수집 방지
+  originalSummary String?   @db.Text // 원문 내용(RSS 요약문) — 원문 비교용, 이전 기사는 없을 수 있음
+  publishedAt     DateTime? // 원문 기사 작성 시각(RSS 제공) — 이전 기사는 없을 수 있음
+  createdAt       DateTime  @default(now())
 
   @@index([briefingDate])
 }

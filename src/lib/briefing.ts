@@ -136,6 +136,8 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
           factSummary: JSON.stringify(fact.factSummary),
           removedWords: JSON.stringify(fact.removedWords),
           originalUrl: article.url,
+          originalSummary: article.summary || null,
+          publishedAt: article.publishedAt,
         },
       });
       result.created++;

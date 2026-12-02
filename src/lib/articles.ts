@@ -9,6 +9,10 @@ export type BriefingArticleDTO = {
   factSummary: string[];
   removedWords: string[];
   originalUrl: string;
+  /** 원문 내용(RSS 요약문) — 이전에 저장된 기사는 null */
+  originalSummary: string | null;
+  /** 원문 기사 작성 시각 (ISO 문자열) — 이전에 저장된 기사는 null */
+  publishedAt: string | null;
   createdAt: string;
 };
 
@@ -55,6 +59,7 @@ export async function getBriefings(date?: string): Promise<BriefingsResponse> {
       ...r,
       factSummary: safeJsonArray(r.factSummary),
       removedWords: safeJsonArray(r.removedWords),
+      publishedAt: r.publishedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     })),
   };
