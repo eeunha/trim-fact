@@ -57,19 +57,19 @@ export default function BriefingCard({
         <span className="inline-block rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
           {article.pressName}
         </span>
-        {article.publishedAt && (
-          <time dateTime={article.publishedAt} className="text-xs text-neutral-500">
-            {formatPublishedAt(article.publishedAt)}
-          </time>
-        )}
         {isNew && (
           <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">
             NEW
           </span>
         )}
+        {article.publishedAt && (
+          <time dateTime={article.publishedAt} className="ml-auto text-xs text-neutral-500">
+            {formatPublishedAt(article.publishedAt)}
+          </time>
+        )}
       </div>
 
-      <h3 className="mt-2 text-lg font-bold leading-snug">{article.factTitle}</h3>
+      <h3 className="mt-3.5 text-lg font-bold leading-snug">{article.factTitle}</h3>
 
       <ul className="mt-3 space-y-1.5 text-[15px] leading-relaxed text-neutral-700 dark:text-neutral-300">
         {article.factSummary.map((line, i) => (
