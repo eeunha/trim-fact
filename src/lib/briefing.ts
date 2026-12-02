@@ -26,8 +26,25 @@ export type GenerateOptions = {
 const CONCURRENCY = 3;
 
 function maxArticles(): number {
-  const n = Number(process.env.MAX_ARTICLES ?? 8);
-  return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 8;
+  const n = Number(process.env.MAX_ARTICLES ?? 10);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), 20) : 10;
+}
+
+/** 언론사당 뽑는 기사 수 */
+const PER_PRESS_LIMIT = 2;
+
+/**
+ * 언론사별 배정 건수. 대체 매체는 원래 언론사의 최근 기사가 모자란 만큼만 받는다.
+ * (원래 언론사 기사를 중복 제외 전 기준으로 세므로, 이미 저장된 기사 때문에 대체 매체가 끼어들지 않는다)
+ */
+function pressQuotas(raw: RawArticle[]): Map<string, number> {
+  const count = (press: string) => raw.filter((a) => a.pressName === press).length;
+  return new Map(
+    RSS_FEEDS.map((f) => [
+      f.pressName,
+      f.substituteFor ? Math.max(0, PER_PRESS_LIMIT - count(f.substituteFor)) : PER_PRESS_LIMIT,
+    ]),
+  );
 }
 
 // 같은 서버 프로세스 안에서 동시에 실행되지 않도록 하는 잠금.
@@ -42,15 +59,15 @@ export function generateBriefing(options: GenerateOptions = {}): Promise<Generat
   return running;
 }
 
-/** 언론사별 큐를 번갈아 가며 최대 limit 건을 고른다. */
-function pickRoundRobin(articles: RawArticle[], limit: number): RawArticle[] {
+/** 언론사별 큐(배정 건수까지만)를 번갈아 가며 최대 limit 건을 고른다. */
+function pickRoundRobin(articles: RawArticle[], limit: number, quotas: Map<string, number>): RawArticle[] {
   const byPress = new Map<string, RawArticle[]>();
   for (const a of articles) {
     const list = byPress.get(a.pressName) ?? [];
     list.push(a);
     byPress.set(a.pressName, list);
   }
-  const queues = [...byPress.values()];
+  const queues = [...byPress.entries()].map(([press, list]) => list.slice(0, quotas.get(press) ?? PER_PRESS_LIMIT));
   const picked: RawArticle[] = [];
   while (picked.length < limit && queues.some((q) => q.length > 0)) {
     for (const q of queues) {
@@ -92,7 +109,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
 
   // 피드별로 넉넉히 가져온 뒤 이미 저장된 URL(중복)은 제외한다.
   const startedAt = Date.now();
-  const perFeed = Math.ceil(limit / RSS_FEEDS.length) + 5;
+  const perFeed = PER_PRESS_LIMIT + 5;
   const raw = await fetchLatestArticles(perFeed);
   result.fetched = raw.length;
   const rssMs = Date.now() - startedAt;
@@ -113,7 +130,7 @@ async function runPipeline({ skipIfExists = false }: GenerateOptions): Promise<G
   // (묶음 호출 대비 장애 격리 유지 + 순차 대비 약 2배 빠름 — docs/benchmark 실험 근거)
   // 기사 단위 try-catch: 한 건이 실패해도 다음 기사로 넘어간다.
   // 단, 할당량 소진처럼 남은 기사도 모두 실패할 오류면 새 기사 처리를 멈춘다.
-  const picked = pickRoundRobin(fresh, limit);
+  const picked = pickRoundRobin(fresh, limit, pressQuotas(raw));
   let nextIndex = 0;
   let fatal: LlmFatalError | null = null;
 

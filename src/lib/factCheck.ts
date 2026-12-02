@@ -6,7 +6,10 @@
  *    원문에 없는 숫자가 생겼거나, 제목에서 태그 말고 다른 글자까지 바뀌었으면 위반으로 본다.
  *    (위반 시 LLM에 고칠 점을 알려 주고 재요청)
  * 3) 태그 정리: "제거된 표현"에 사실(숫자·사건 표현·발언)이나 긴 구절이 섞여 있으면 태그에서 뺀다.
+ * 4) 잘린 요약 검사: 요약 줄이 말줄임표(.. … ···)로 끝나면 끊긴 문장을 옮긴 것이므로 위반으로 본다.
  */
+
+import { TRUNCATION_MARK } from "./truncation";
 
 /** 말머리로 보는 표시 — 감정 표현이 아니라 언론사의 분류·버전 표시라서 태그로 보여주지 않는다. */
 const HEADLINE_LABEL =
@@ -87,6 +90,14 @@ export function findFactViolations(source: Source, result: Refined): string[] {
   for (const q of quotedSegments(title, DOUBLE_QUOTED)) {
     if (!factQuoted.has(lettersOnly(q))) {
       violations.push(`큰따옴표 발언 "${q}"을(를) 큰따옴표째 한 글자도 바꾸지 않고 factTitle에 남겨야 한다.`);
+    }
+  }
+
+  for (const line of result.factSummary) {
+    if (TRUNCATION_MARK.test(line.trim())) {
+      violations.push(
+        `factSummary 줄 "${line.slice(-20)}"이(가) 말줄임표로 끝난다. 끊긴 문장은 쓰지 말고, 완결된 문장만 원문 그대로 덜어내 쓴다.`,
+      );
     }
   }
 
