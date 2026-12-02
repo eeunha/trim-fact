@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { ArrowUp } from "lucide-react";
 
-/** 이만큼(px) 내려갔을 때부터 버튼을 보여준다. */
-const SHOW_AFTER_PX = 400;
+/** 이만큼(px) 이상 내려가면 바로 버튼을 보여준다. (조금만 내려가도 보이도록 작게 둔다) */
+const SHOW_AFTER_PX = 20;
 
 function subscribe(onChange: () => void) {
   window.addEventListener("scroll", onChange, { passive: true });
